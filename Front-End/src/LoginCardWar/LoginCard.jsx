@@ -1,13 +1,57 @@
 import React, { useState } from "react";
+import { useNavigate, Link } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import "./Logincard.css";
 
 const LoginCard = () => {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [message, setMessage] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const navigate = useNavigate();
+  const { login } = useAuth();
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    window.location = "/WardenDash";
+
+    const trimmedUsername = username.trim();
+    if (!trimmedUsername || !password) {
+      setMessage("Please fill in all fields.");
+      return;
+    }
+    if (trimmedUsername.length < 3) {
+      setMessage("Username must be at least 3 characters.");
+      return;
+    }
+    if (password.length < 6) {
+      setMessage("Password must be at least 6 characters.");
+      return;
+    }
+
+    setIsLoading(true);
+    setMessage("");
+    try {
+      const user = await login(trimmedUsername, password);
+      setMessage("Login successful");
+      
+      if (user.role === 'warden') {
+        navigate("/WardenDash");
+      } else if (user.role === 'supervisor') {
+        navigate("/SupervisorDash");
+      } else {
+        navigate("/");
+      }
+    } catch (error) {
+      if (error.response) {
+        setMessage(error.response.data.message || "Login failed");
+      } else if (error.request) {
+        setMessage("Network error. Please check your connection.");
+      } else {
+        setMessage("An unexpected error occurred.");
+      }
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -32,8 +76,19 @@ const LoginCard = () => {
             required
           />
         </div>
-        <button type="submit">Log In</button>
+        <button type="submit" className="btn" disabled={isLoading}>
+          {isLoading ? "Logging in..." : "Log In"}
+        </button>
       </form>
+      <div style={{ marginTop: "15px", textAlign: "center" }}>
+        <p>Don't have an account?</p>
+        <Link to="/signup" style={{ color: "#012bff", fontWeight: "bold" }}>Create Account</Link>
+      </div>
+      {message && (
+        <p style={{ color: message.includes("successful") ? "green" : "red", textAlign: "center", marginTop: "10px" }}>
+          {message}
+        </p>
+      )}
     </div>
   );
 };

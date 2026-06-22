@@ -1,93 +1,116 @@
 import React, { useState, useEffect } from "react";
-import { Bar } from "react-chartjs-2";
+import { Bar, Line, Doughnut } from "react-chartjs-2";
+import api from "../services/api";
 import "./Warden.css";
 import {
   Chart as ChartJS,
-  BarElement,
   CategoryScale,
   LinearScale,
+  BarElement,
+  PointElement,
+  LineElement,
+  ArcElement,
+  Title,
   Tooltip,
   Legend,
 } from "chart.js";
 
-ChartJS.register(BarElement, CategoryScale, LinearScale, Tooltip, Legend);
+ChartJS.register(
+  CategoryScale,
+  LinearScale,
+  BarElement,
+  PointElement,
+  LineElement,
+  ArcElement,
+  Title,
+  Tooltip,
+  Legend
+);
 
 const WardenDashboard = () => {
-  const days = [
-    "Sunday",
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday",
-  ];
-  const weekOptions = [
-    "April - Week 1",
-    "April - Week 2",
-    "April - Week 3",
-    "April - Week 4",
-    "May - Week 1",
-    "May - Week 2",
-    "May - Week 3",
-    "May - Week 4",
-  ];
-  const messOptions = [
-    "Pg-non-veg-mess",
-    "veg-mess",
-    "mega-mess",
-    "ug-non-veg-mess",
-    "ug-veg-mess",
-  ];
-  const [selectedWeek, setSelectedWeek] = useState("April - Week 1");
-  const [selectedMess, setSelectedMess] = useState("Mess 1");
+  // Analytics State
+  const [summary, setSummary] = useState(null);
+  const [wasteData, setWasteData] = useState(null);
+  const [trends, setTrends] = useState([]);
+  const [popularity, setPopularity] = useState({ mostPopular: [], leastPopular: [], allItems: [] });
+  const [hostelWise, setHostelWise] = useState([]);
+  const [wasteTrend, setWasteTrend] = useState([]);
 
-  // 🔥 State for Attendance Data from Backend
-  const [breakfastDataPoints, setBreakfastDataPoints] = useState([
-    0, 0, 0, 0, 0, 0, 0,
-  ]);
-  const [lunchDataPoints, setLunchDataPoints] = useState([0, 0, 0, 0, 0, 0, 0]);
-  const [dinnerDataPoints, setDinnerDataPoints] = useState([
-    0, 0, 0, 0, 0, 0, 0,
-  ]);
-
-  const defaultMenu = days.map((day) => ({
-    day,
-    breakfast: "Eggs, Toast, Fruit",
-    lunch: "Rice, Dal, Vegetables, Roti",
-    dinner: "Rice, Dal, Chapati, Salad",
-  }));
-
-  const [menu, setMenu] = useState(defaultMenu);
-
-  // State for Official Information
+  // Admin Tools State
+  const [menu, setMenu] = useState([]);
+  const [announcements, setAnnouncements] = useState([]);
+  
+  // Notice Form State
   const [officialInfo, setOfficialInfo] = useState("");
+  const [noticeTitle, setNoticeTitle] = useState("");
+  const [editingNotice, setEditingNotice] = useState(null);
 
-  const createChartData = (label, data, color) => ({
-    labels: days,
-    datasets: [
-      {
-        label,
-        data,
-        backgroundColor: color,
-      },
-    ],
-  });
+  // Student Management State
+  const [students, setStudents] = useState([]);
+  const [uploadFile, setUploadFile] = useState(null);
+  const [uploadResult, setUploadResult] = useState(null);
 
-  const options = {
-    responsive: true,
-    plugins: {
-      legend: { position: "top" },
-      tooltip: { enabled: true },
-    },
-    scales: {
-      y: {
-        beginAtZero: true,
-        max: 100,
-      },
-    },
-  };
+  // Supervisor Form State
+  const [supervisorForm, setSupervisorForm] = useState({ name: "", username: "", password: "", hostel: "" });
 
+  // Settings State
+  const [deadlines, setDeadlines] = useState({ breakfastDeadline: "", lunchDeadline: "", dinnerDeadline: "" });
+
+  // Loading States
+  const [isMenuUpdating, setIsMenuUpdating] = useState(false);
+  const [isNoticeSaving, setIsNoticeSaving] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [isSupervisorCreating, setIsSupervisorCreating] = useState(false);
+  const [isSavingDeadlines, setIsSavingDeadlines] = useState(false);
+
+  // Fetch all dashboard data
+  useEffect(() => {
+    const fetchDashboardData = async () => {
+      try {
+        const today = new Date().toISOString().split('T')[0];
+        const [
+          summaryRes,
+          wasteRes,
+          trendsRes,
+          popRes,
+          hostelRes,
+          wasteTrendRes,
+          menuRes,
+          noticeRes,
+          studentRes,
+          settingsRes
+        ] = await Promise.all([
+          api.get("/analytics/dashboard"),
+          api.get(`/analytics/waste/${today}`), // Today's waste
+          api.get("/analytics/trends"),
+          api.get("/analytics/meal-popularity"),
+          api.get("/analytics/hostel-wise"),
+          api.get("/analytics/waste-trend"),
+          api.get("/menu"),
+          api.get("/notices"),
+          api.get("/upload/students").catch(() => ({ data: [] })), // Catch in case no students yet
+          api.get("/settings")
+        ]);
+
+        setSummary(summaryRes.data);
+        setWasteData(wasteRes.data);
+        setTrends(trendsRes.data.trends || []);
+        setPopularity(popRes.data);
+        setHostelWise(hostelRes.data);
+        setWasteTrend(wasteTrendRes.data);
+        setMenu(menuRes.data);
+        setAnnouncements(noticeRes.data);
+        setStudents(studentRes.data.students || []);
+        setDeadlines(settingsRes.data);
+      } catch (error) {
+        console.error("Error fetching warden dashboard data:", error);
+      }
+    };
+
+    fetchDashboardData();
+  }, []);
+
+  // Menu Handlers
   const handleMenuChange = (day, meal, e) => {
     const newMenu = menu.map((item) =>
       item.day === day ? { ...item, [meal]: e.target.value } : item
@@ -95,173 +118,413 @@ const WardenDashboard = () => {
     setMenu(newMenu);
   };
 
-  const handleMessChange = (e) => {
-    const mess = e.target.value;
-    setSelectedMess(mess);
-    setMenu(defaultMenu);
-  };
-
-  const handleWeekChange = (e) => {
-    const week = e.target.value;
-    setSelectedWeek(week);
-    setMenu(defaultMenu);
-  };
-
-  const handleOfficialInfoChange = (e) => {
-    setOfficialInfo(e.target.value);
-  };
-
-  useEffect(() => {
-    const fetchAttendanceData = async () => {
-      try {
-        const response = await fetch(
-          `http://localhost:5000/api/attendance?mess=${selectedMess}&week=${selectedWeek}`
-        );
-        console.log("response data ", response);
-
-        if (!response.ok) {
-          throw new Error(`HTTP error! Status: ${response.status}`);
-        }
-
-        console.log("data retrieved");
-
-        const data = await response.json();
-
-        console.log(data);
-
-        const breakfast = data.map((item) =>
-          Math.round((item.breakfast / 200) * 100)
-        );
-        const lunch = data.map((item) => Math.round((item.lunch / 200) * 100));
-        const dinner = data.map((item) =>
-          Math.round((item.dinner / 200) * 100)
-        );
-
-        setBreakfastDataPoints(breakfast);
-        setLunchDataPoints(lunch);
-        setDinnerDataPoints(dinner);
-      } catch (error) {
-        console.error("Error fetching attendance data:", error);
-      }
-    };
-
-    fetchAttendanceData();
-  }, [selectedMess, selectedWeek]);
-
   const handleUpdateMenu = async () => {
+    setIsMenuUpdating(true);
     try {
-      // POST the menu array to backend
-      const response = await fetch("http://localhost:5000/api/updateMenu", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          menu: menu, // sending the modified menu
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP error! Status: ${response.status}`);
-      }
-
-      const result = await response.json();
-      console.log("Menu updated successfully:", result);
+      await api.put("/menu", { menu: menu });
       alert("Menu updated successfully!");
     } catch (error) {
       console.error("Error updating menu:", error);
-      alert("Failed to update menu.");
+      alert(error.response?.data?.message || "Failed to update menu.");
+    } finally {
+      setIsMenuUpdating(false);
     }
   };
 
-  // Handle Official Information Save
-  const handleSaveOfficialInfo = async () => {
+  // Notice Handlers
+  const fetchAnnouncements = async () => {
     try {
-      const response = await fetch(
-        "http://localhost:5000/api/saveOfficialInfo",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            data: officialInfo,
-          }),
-        }
-      );
+      const response = await api.get("/notices");
+      setAnnouncements(response.data);
+    } catch (error) {
+      console.error("Error fetching announcements:", error);
+    }
+  };
 
-      if (!response.ok) {
-        throw new Error(`HTTP error! Status: ${response.status}`);
+  const handleSaveOfficialInfo = async () => {
+    const trimmedInfo = officialInfo.trim();
+    const trimmedTitle = noticeTitle.trim();
+    if (!trimmedInfo || !trimmedTitle) {
+      alert("Please enter both title and description.");
+      return;
+    }
+
+    setIsNoticeSaving(true);
+    try {
+      if (editingNotice) {
+        await api.put(`/notices/${editingNotice}`, {
+          title: trimmedTitle,
+          description: trimmedInfo,
+        });
+        alert("Notice updated successfully!");
+      } else {
+        await api.post("/notices", {
+          title: trimmedTitle,
+          description: trimmedInfo,
+        });
+        alert("Notice created successfully!");
       }
-
-      const result = await response.json();
-      console.log("Official Information saved successfully:", result);
-      alert("Official Information saved successfully!");
+      setOfficialInfo("");
+      setNoticeTitle("");
+      setEditingNotice(null);
+      fetchAnnouncements();
     } catch (error) {
       console.error("Error saving official information:", error);
-      alert("Already Information sent");
+      alert(error.response?.data?.message || "Failed to save information.");
+    } finally {
+      setIsNoticeSaving(false);
     }
+  };
+
+  const handleEditNotice = (item) => {
+    setEditingNotice(item._id);
+    setNoticeTitle(item.title);
+    setOfficialInfo(item.description);
+    // scroll to form
+    window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+  };
+
+  const handleDeleteAnnouncement = async (id) => {
+    if (!window.confirm("Are you sure you want to delete this announcement?")) return;
+    try {
+      await api.delete(`/notices/${id}`);
+      fetchAnnouncements();
+      alert("Announcement deleted!");
+    } catch (error) {
+      console.error("Error deleting announcement:", error);
+    }
+  };
+
+  // Student Upload Handlers
+  const handleFileUpload = async (e) => {
+    e.preventDefault();
+    if (!uploadFile) return alert("Please select a file first");
+    
+    setIsUploading(true);
+    const formData = new FormData();
+    formData.append("file", uploadFile);
+
+    try {
+      const response = await api.post("/upload/students", formData, {
+        headers: { "Content-Type": "multipart/form-data" }
+      });
+      setUploadResult(response.data);
+      const studentRes = await api.get("/upload/students");
+      setStudents(studentRes.data.students || []);
+      alert("Students uploaded successfully");
+    } catch (error) {
+      console.error("Upload error", error);
+      alert(error.response?.data?.message || "Error uploading students");
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  // Supervisor Form Handlers
+  const handleSupervisorSubmit = async (e) => {
+    e.preventDefault();
+
+    const trimmedName = supervisorForm.name.trim();
+    const trimmedUsername = supervisorForm.username.trim();
+    const trimmedPassword = supervisorForm.password;
+    const trimmedHostel = supervisorForm.hostel.trim();
+
+    if (!trimmedName || !trimmedUsername || !trimmedPassword || !trimmedHostel) {
+      return alert("All supervisor fields are required.");
+    }
+    if (trimmedUsername.length < 3) return alert("Username must be at least 3 characters.");
+    if (trimmedPassword.length < 6) return alert("Password must be at least 6 characters.");
+
+    setIsSupervisorCreating(true);
+    try {
+      await api.post("/auth/register", {
+        name: trimmedName,
+        username: trimmedUsername,
+        password: trimmedPassword,
+        hostel: trimmedHostel,
+        role: "supervisor"
+      });
+      alert("Supervisor account created successfully!");
+      setSupervisorForm({ name: "", username: "", password: "", hostel: "" });
+    } catch (error) {
+      alert(error.response?.data?.message || "Error creating supervisor");
+    } finally {
+      setIsSupervisorCreating(false);
+    }
+  };
+
+  // Settings Handlers
+  const handleSaveDeadlines = async (e) => {
+    e.preventDefault();
+
+    if (!deadlines.breakfastDeadline || !deadlines.lunchDeadline || !deadlines.dinnerDeadline) {
+      return alert("Please ensure all deadlines are filled.");
+    }
+
+    setIsSavingDeadlines(true);
+    try {
+      await api.put("/settings", deadlines);
+      alert("Deadlines updated successfully!");
+    } catch (error) {
+      alert(error.response?.data?.message || "Error updating deadlines");
+    } finally {
+      setIsSavingDeadlines(false);
+    }
+  };
+
+  // Chart Configurations
+  const participationChartData = {
+    labels: trends.map(t => t.date),
+    datasets: [{
+      label: "Participation Rate (%)",
+      data: trends.map(t => t.participationRate),
+      borderColor: "#4caf50",
+      backgroundColor: "rgba(76, 175, 80, 0.2)",
+      fill: true,
+      tension: 0.4
+    }]
+  };
+
+  const wasteDoughnutData = {
+    labels: ["Consumed", "Wasted"],
+    datasets: [{
+      data: [
+        100 - (wasteData?.overall?.wastePercentage || 0),
+        wasteData?.overall?.wastePercentage || 0
+      ],
+      backgroundColor: ["#4caf50", "#e53935"],
+    }]
+  };
+
+  const wasteTrendData = {
+    labels: wasteTrend.map(w => w.date),
+    datasets: [
+      {
+        label: "Confirmed",
+        data: wasteTrend.map(w => w.confirmed),
+        backgroundColor: "#4caf50",
+      },
+      {
+        label: "Actual Attendance",
+        data: wasteTrend.map(w => w.actual),
+        backgroundColor: "#2196f3", // Blue color for clear visibility
+      },
+      {
+        label: "Waste Percentage (%)",
+        data: wasteTrend.map(w => w.wastePercentage),
+        backgroundColor: "#e53935",
+      }
+    ]
+  };
+
+  const popularityData = {
+    labels: (popularity.mostPopular || []).map(p => p.item),
+    datasets: [{
+      label: "Total Confirmations",
+      data: (popularity.mostPopular || []).map(p => p.totalAttendance),
+      backgroundColor: "#2196f3",
+    }]
+  };
+
+  const hostelWiseData = {
+    labels: hostelWise.map(h => h.hostel),
+    datasets: [
+      {
+        label: "Participation Rate (%)",
+        data: hostelWise.map(h => h.participationRate),
+        backgroundColor: "#ff9800",
+      },
+      {
+        label: "Waste Percentage (%)",
+        data: hostelWise.map(h => h.wastePercentage || 0),
+        backgroundColor: "#e53935",
+      }
+    ]
   };
 
   return (
     <div className="warden-container">
-      <h2 className="warden-title">Warden Weekly Attendance Dashboard</h2>
+      <h2 className="warden-title">Warden Analytics Dashboard</h2>
 
-      <div className="week-selector-container">
-        <label>Select Mess: </label>
-        <select
-          className="week-selector"
-          value={selectedMess}
-          onChange={handleMessChange}
-        >
-          {messOptions.map((mess) => (
-            <option key={mess} value={mess}>
-              {mess}
-            </option>
-          ))}
-        </select>
-
-        <label>Select Week: </label>
-        <select
-          className="week-selector"
-          value={selectedWeek}
-          onChange={handleWeekChange}
-        >
-          {weekOptions.map((week) => (
-            <option key={week} value={week}>
-              {week}
-            </option>
-          ))}
-        </select>
+      {/* Summary Cards */}
+      <div className="summary-cards">
+        <div className="summary-card">
+          <h4>Total Students</h4>
+          <p>{summary?.totalStudents || 0}</p>
+        </div>
+        <div className="summary-card">
+          <h4>Today's Confirmations</h4>
+          <p>{summary?.todayConfirmations || 0}</p>
+        </div>
+        <div className="summary-card">
+          <h4>Overall Waste (Today)</h4>
+          <p style={{ color: (summary?.wastePercentage || 0) > 20 ? '#e53935' : '#4caf50' }}>
+            {summary?.wastePercentage || 0}%
+          </p>
+        </div>
+        <div className="summary-card">
+          <h4>Most Popular Meal</h4>
+          <p style={{ fontSize: '20px' }}>{summary?.mostPopularMeal || "N/A"}</p>
+        </div>
       </div>
 
-      {/* Attendance Graphs */}
-      <div className="chart-container">
-        <h3>Breakfast Attendance (%)</h3>
-        <Bar
-          data={createChartData("Breakfast", breakfastDataPoints, "#ffb74d")}
-          options={options}
-        />
+      {/* Analytics Charts Grid */}
+      <div className="charts-grid">
+        <div className="chart-box">
+          <h3>Participation Trends (Last 14 Days)</h3>
+          <Line data={participationChartData} options={{ responsive: true }} />
+        </div>
+        <div className="chart-box">
+          <h3>Today's Waste Analysis</h3>
+          <div style={{ maxWidth: '300px', margin: '0 auto' }}>
+            <Doughnut data={wasteDoughnutData} options={{ responsive: true }} />
+          </div>
+        </div>
+        <div className="chart-box">
+          <h3>Waste Trend (Last 14 Days)</h3>
+          <Bar data={wasteTrendData} options={{ responsive: true }} />
+        </div>
+        <div className="chart-box">
+          <h3>Hostel-wise Status (Last 7 Days)</h3>
+          <Bar data={hostelWiseData} options={{ responsive: true }} />
+        </div>
+        <div className="chart-box">
+          <h3>Top 5 Most Popular Meals (30 Days)</h3>
+          <Bar data={popularityData} options={{ responsive: true }} />
+        </div>
       </div>
 
-      <div className="chart-container">
-        <h3>Lunch Attendance (%)</h3>
-        <Bar
-          data={createChartData("Lunch", lunchDataPoints, "#64b5f6")}
-          options={options}
-        />
+      <hr style={{ margin: '50px 0', borderColor: '#ddd' }} />
+
+      <h2 className="warden-title">Warden Admin Tools</h2>
+      
+      <div className="admin-grid">
+        
+        {/* Supervisor Creation Form */}
+        <div className="admin-card">
+          <h3>Create Supervisor Account</h3>
+          <form className="admin-form" onSubmit={handleSupervisorSubmit}>
+            <input 
+              type="text" 
+              placeholder="Full Name" 
+              value={supervisorForm.name} 
+              onChange={e => setSupervisorForm({...supervisorForm, name: e.target.value})} 
+              required 
+            />
+            <input 
+              type="text" 
+              placeholder="Username" 
+              value={supervisorForm.username} 
+              onChange={e => setSupervisorForm({...supervisorForm, username: e.target.value})} 
+              required 
+            />
+            <input 
+              type="password" 
+              placeholder="Password" 
+              value={supervisorForm.password} 
+              onChange={e => setSupervisorForm({...supervisorForm, password: e.target.value})} 
+              required 
+            />
+            <input 
+              type="text" 
+              placeholder="Hostel / Mess Name" 
+              value={supervisorForm.hostel} 
+              onChange={e => setSupervisorForm({...supervisorForm, hostel: e.target.value})} 
+              required 
+            />
+            <button type="submit" className="admin-btn" disabled={isSupervisorCreating}>
+              {isSupervisorCreating ? "Creating..." : "Create Supervisor"}
+            </button>
+          </form>
+        </div>
+
+        {/* Settings Form */}
+        <div className="admin-card">
+          <h3>Meal Confirmation Deadlines</h3>
+          <form className="admin-form" onSubmit={handleSaveDeadlines}>
+            <label>Breakfast Cutoff (HH:MM)</label>
+            <input 
+              type="time" 
+              value={deadlines.breakfastDeadline || ""} 
+              onChange={e => setDeadlines({...deadlines, breakfastDeadline: e.target.value})} 
+              required 
+            />
+            <label>Lunch Cutoff (HH:MM)</label>
+            <input 
+              type="time" 
+              value={deadlines.lunchDeadline || ""} 
+              onChange={e => setDeadlines({...deadlines, lunchDeadline: e.target.value})} 
+              required 
+            />
+            <label>Dinner Cutoff (HH:MM)</label>
+            <input 
+              type="time" 
+              value={deadlines.dinnerDeadline || ""} 
+              onChange={e => setDeadlines({...deadlines, dinnerDeadline: e.target.value})} 
+              required 
+            />
+            <button type="submit" className="admin-btn" disabled={isSavingDeadlines}>
+              {isSavingDeadlines ? "Saving..." : "Save Deadlines"}
+            </button>
+          </form>
+        </div>
+
+        {/* Student Management */}
+        <div className="admin-card" style={{ gridColumn: '1 / -1' }}>
+          <h3>Student Management</h3>
+          <div style={{ display: 'flex', gap: '20px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
+            <div style={{ flex: 1, minWidth: '300px' }}>
+              <h4>Upload Students (CSV/Excel)</h4>
+              <form className="admin-form" onSubmit={handleFileUpload}>
+                <input 
+                  type="file" 
+                  accept=".csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel" 
+                  onChange={e => setUploadFile(e.target.files[0])} 
+                />
+                <button type="submit" className="admin-btn" disabled={isUploading}>
+                  {isUploading ? "Uploading..." : "Upload File"}
+                </button>
+              </form>
+              {uploadResult && (
+                <div style={{ marginTop: '15px', padding: '10px', background: '#e8f5e9', borderRadius: '4px' }}>
+                  <strong>Upload Result:</strong>
+                  <p>Inserted: {uploadResult.inserted}</p>
+                  <p>Updated: {uploadResult.updated}</p>
+                  {uploadResult.errors?.length > 0 && (
+                    <p style={{ color: 'red' }}>Errors: {uploadResult.errors.length}</p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div style={{ flex: 2, minWidth: '300px', maxHeight: '300px', overflowY: 'auto' }}>
+              <h4>Registered Students ({students.length})</h4>
+              <table className="menu-table" style={{ width: '100%' }}>
+                <thead>
+                  <tr>
+                    <th>Roll No</th>
+                    <th>Name</th>
+                    <th>Hostel</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {students.slice(0, 50).map(s => (
+                    <tr key={s._id}>
+                      <td>{s.rollNo}</td>
+                      <td>{s.name}</td>
+                      <td>{s.hostel}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {students.length > 50 && <p style={{ textAlign: 'center', marginTop: '10px' }}>Showing top 50 rows</p>}
+            </div>
+          </div>
+        </div>
+
       </div>
 
-      <div className="chart-container">
-        <h3>Dinner Attendance (%)</h3>
-        <Bar
-          data={createChartData("Dinner", dinnerDataPoints, "#81c784")}
-          options={options}
-        />
-      </div>
-
-      <br />
-      <br />
+      <hr style={{ margin: '50px 0', borderColor: '#ddd' }} />
 
       {/* Menu Section */}
       <div className="menu-container">
@@ -304,29 +567,110 @@ const WardenDashboard = () => {
             ))}
           </tbody>
         </table>
-
-        {/* Update Button */}
         <div style={{ marginTop: "20px", textAlign: "center" }}>
-          <button className="update-button" onClick={handleUpdateMenu}>
-            Update Menu
+          <button className="admin-btn" onClick={handleUpdateMenu} disabled={isMenuUpdating}>
+            {isMenuUpdating ? "Updating..." : "Update Menu"}
           </button>
         </div>
       </div>
 
+      <hr style={{ margin: '50px 0', borderColor: '#ddd' }} />
+
       {/* Official Information Section */}
       <div className="official-info-container">
-        <h3>Official Information</h3>
-        <textarea
-          className="official-info-textbox"
-          value={officialInfo}
-          onChange={handleOfficialInfoChange}
-          placeholder="Enter official information here"
-        ></textarea>
-        <div style={{ marginTop: "20px", textAlign: "center" }}>
-          <button className="update-button" onClick={handleSaveOfficialInfo}>
-            Save Official Information
-          </button>
+        <h3>Manage Official Announcements</h3>
+        <div className="admin-card" style={{ maxWidth: '600px', margin: '0 auto 30px' }}>
+          <h4 style={{ marginTop: 0 }}>{editingNotice ? "Edit Notice" : "Create New Notice"}</h4>
+          <input 
+            type="text" 
+            className="official-info-textbox" 
+            placeholder="Notice Title" 
+            value={noticeTitle}
+            onChange={e => setNoticeTitle(e.target.value)}
+            style={{ width: '100%', padding: '10px', marginBottom: '10px', border: '1px solid #ddd', borderRadius: '4px' }}
+          />
+          <textarea
+            className="official-info-textbox"
+            value={officialInfo}
+            onChange={(e) => setOfficialInfo(e.target.value)}
+            placeholder="Enter official information description here"
+            style={{ width: "100%", height: "100px", padding: "10px", display: "block", border: "1px solid #ddd", borderRadius: "4px" }}
+          ></textarea>
+          
+          <div style={{ marginTop: "20px", display: 'flex', gap: '10px', justifyContent: 'center' }}>
+            <button className="admin-btn" onClick={handleSaveOfficialInfo} disabled={isNoticeSaving}>
+              {isNoticeSaving 
+                ? "Saving..." 
+                : editingNotice ? "Update Notice" : "Publish Notice"}
+            </button>
+            {editingNotice && (
+              <button 
+                className="admin-btn" 
+                style={{ background: '#757575' }} 
+                onClick={() => { setEditingNotice(null); setNoticeTitle(""); setOfficialInfo(""); }}
+              >
+                Cancel Edit
+              </button>
+            )}
+          </div>
         </div>
+
+        {/* Posted Announcements List with Delete/Edit */}
+        <h4 style={{ textAlign: "center" }}>Posted Announcements</h4>
+        {announcements.length === 0 ? (
+          <p style={{ color: "#999", textAlign: "center" }}>No announcements yet.</p>
+        ) : (
+          <ul style={{ listStyle: "none", padding: 0, maxWidth: "800px", margin: "0 auto" }}>
+            {announcements.map((item) => (
+              <li
+                key={item._id}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  padding: "15px",
+                  margin: "10px 0",
+                  backgroundColor: "#f9f9f9",
+                  borderRadius: "8px",
+                  border: "1px solid #ddd",
+                }}
+              >
+                <div>
+                  <strong style={{ display: 'block', marginBottom: '5px' }}>{item.title}</strong>
+                  <p style={{ margin: "0", color: '#555' }}>{item.description}</p>
+                </div>
+                <div style={{ display: 'flex', gap: '10px' }}>
+                  <button
+                    onClick={() => handleEditNotice(item)}
+                    style={{
+                      backgroundColor: "#2196f3",
+                      color: "white",
+                      border: "none",
+                      padding: "8px 16px",
+                      borderRadius: "4px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    onClick={() => handleDeleteAnnouncement(item._id)}
+                    style={{
+                      backgroundColor: "#e53935",
+                      color: "white",
+                      border: "none",
+                      padding: "8px 16px",
+                      borderRadius: "4px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    Delete
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </div>
   );

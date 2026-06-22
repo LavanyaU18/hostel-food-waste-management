@@ -2,20 +2,17 @@ import React, { useState, useEffect } from "react";
 import "./Home.css";
 import MessWasteManagementInfo from "../MessWasteManagementInfo/MessWasteManagementInfo";
 import { Link } from "react-router-dom";
+import api from "../services/api";
 
 export default function Home() {
-  const [menu, setMenu] = useState({});
+  const [menu, setMenu] = useState([]);
   const [information, setInformation] = useState([]);
 
   useEffect(() => {
     const fetchMenuData = async () => {
       try {
-        const response = await fetch("http://localhost:5000/get-menu");
-        if (!response.ok) {
-          throw new Error("Failed to fetch menu");
-        }
-        const data = await response.json();
-        setMenu(data);
+        const response = await api.get("/menu");
+        setMenu(response.data);
       } catch (error) {
         console.error("Error fetching menu:", error);
       }
@@ -27,13 +24,8 @@ export default function Home() {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const response = await fetch("http://localhost:5000/getInformation");
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`);
-        }
-        const result = await response.json();
-        setInformation(result);
-        console.log(result);
+        const response = await api.get("/notices");
+        setInformation(response.data);
       } catch (error) {
         console.error("Error fetching information:", error.message);
       }
@@ -47,6 +39,9 @@ export default function Home() {
       <MessWasteManagementInfo />
 
       <div className="button-home">
+        <Link to="/student-login">
+          <button className="but-home">Student</button>
+        </Link>
         <Link to="/supervisor">
           <button className="but-home">Mess Supervisor</button>
         </Link>
@@ -59,8 +54,9 @@ export default function Home() {
         <h1>Official Information</h1>
 
         {information.map((item, index) => (
-          <div className="info-data">
-            <p key={index}>{item.data}</p>
+          <div className="info-data" key={item._id || index}>
+            <h3>{item.title}</h3>
+            <p>{item.description}</p>
           </div>
         ))}
 
@@ -76,14 +72,14 @@ export default function Home() {
               </tr>
             </thead>
             <tbody>
-              {Object.entries(menu).map(([day, meals]) => (
-                <tr key={day}>
-                  <td>{day}</td>
+              {Array.isArray(menu) ? menu.map((meals) => (
+                <tr key={meals.day}>
+                  <td>{meals.day}</td>
                   <td>{meals.breakfast}</td>
                   <td>{meals.lunch}</td>
                   <td>{meals.dinner}</td>
                 </tr>
-              ))}
+              )) : null}
             </tbody>
           </table>
         </div>
